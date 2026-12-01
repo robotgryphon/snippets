@@ -24,32 +24,23 @@ type Query {
       requireOneSlicingArgument: false
     )
     @cost(weight: "10")
-  featureThingsByKey(key: String!): FeatureThings @lookup @internal
+  featureThingsByToken(token: String!): FeatureThingsConnection
+    @lookup
+    @internal
+    @cost(weight: "10")
 }
 
-type FeatureThings @key(fields: "key") {
-  things(
-    thingIds: [Int!]! @require(field: "thingIds")
-    "Returns the first _n_ elements from the list."
-    first: Int
-    "Returns the elements in the list that come after the specified cursor."
-    after: String
-    "Returns the last _n_ elements from the list."
-    last: Int
-    "Returns the elements in the list that come before the specified cursor."
-    before: String
-    where: ThingFilterInput @cost(weight: "10")
-    order: [ThingSortInput!] @cost(weight: "10")
-  ): ThingsConnection
-    @listSize(
-      assumedSize: 50
-      slicingArguments: ["first", "last"]
-      slicingArgumentDefaultValue: 10
-      sizedFields: ["edges", "nodes"]
-      requireOneSlicingArgument: false
-    )
-    @cost(weight: "10")
-  key: String! @inaccessible
+type FeatureThingsConnection @key(fields: "token") {
+  token: String! @inaccessible
+  edges: [FeatureThingsEdge!]
+  nodes: [Thing!]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type FeatureThingsEdge {
+  cursor: String!
+  node: Thing!
 }
 
 "Information about pagination in a connection."
@@ -169,8 +160,6 @@ scalar Decimal
   @serializeAs(type: FLOAT)
   @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
 
-scalar FieldSelectionMap
-
 scalar FieldSelectionSet
 
 "The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
@@ -228,9 +217,6 @@ that can be used by the distributed GraphQL executor to resolve an entity by
 a stable key.
 """
 directive @lookup on FIELD_DEFINITION
-
-directive @require("The field selection map syntax." field: FieldSelectionMap!) on
-  | ARGUMENT_DEFINITION
 
 directive @serializeAs(
   "The primitive type a scalar is serialized to."

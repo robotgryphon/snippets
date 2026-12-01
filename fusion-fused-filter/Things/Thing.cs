@@ -1,6 +1,8 @@
+using Things.Contracts;
+
 namespace Things;
 
-public sealed class Thing
+public sealed class Thing : IThingFilterFields
 {
     public int Id { get; init; }
 

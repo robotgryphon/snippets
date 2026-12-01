@@ -1,4 +1,11 @@
+using System.Linq.Expressions;
+using HotChocolate.CostAnalysis.Types;
 using HotChocolate.Data.Filters;
+using HotChocolate.Data.Filters.Expressions;
+using HotChocolate.Data.Sorting.Expressions;
+using HotChocolate.Language;
+using HotChocolate.Resolvers;
+using Things.Contracts;
 
 namespace ThingFeature;
 
@@ -9,33 +16,68 @@ public static partial class ThingQueries
     public static Thing? GetThingById(int id)
         => FeatureRepository.All.FirstOrDefault(t => t.Id == id);
 
-    // The feature filter is evaluated here, next to the feature data. The result is not a
-    // list of things but the set of matching ids; Things turns it into things (and applies
-    // its own filter, sorting and paging) through FeatureThings.things.
+    // One field, one filter. Conditions on this subgraph's fields are evaluated here; the rest
+    // of the request (conditions on Things' fields, order, paging) travels to Things inside the
+    // connection's token, and Things resolves nodes / edges / pageInfo / totalCount from it.
+    // The @listSize numbers are the page sizes of Things' `things` field.
     [UseFiltering<FeatureThingFilterType>]
-    public static FeatureThings GetFeatureThings(IFilterContext filter)
+    [UseSorting<FeatureThingSortType>]
+    [ListSize(
+        AssumedSize = 50,
+        SlicingArguments = ["first", "last"],
+        SlicingArgumentDefaultValue = 10,
+        SizedFields = ["edges", "nodes"],
+        RequireOneSlicingArgument = false)]
+    public static async Task<FeatureThingsConnection> GetFeatureThingsAsync(
+        int? first,
+        string? after,
+        int? last,
+        string? before,
+        IResolverContext context)
     {
-        var query = FeatureRepository.All.AsQueryable();
+        // Nothing is filtered or sorted on this field's result; the arguments are only read.
+        context.SetLocalState(QueryableFilterProvider.SkipFilteringKey, true);
+        context.SetLocalState(QueryableSortProvider.SkipSortingKey, true);
 
-        if (filter.AsPredicate<Thing>() is { } predicate)
+        var field = context.Selection.Field;
+        var filter = field.Features.Get<FilterFeature>()!;
+        var filterType = (FilterInputType)field.Arguments[filter.ArgumentName].Type.NamedType();
+
+        // Runs a filter that only uses this subgraph's fields and returns the matching thing ids.
+        ValueTask<int[]> EvaluateAsync(ObjectValueNode own)
         {
-            query = query.Where(predicate);
+            var rows = FeatureRepository.All.AsQueryable().Select(t => new FeatureThingFilter
+            {
+                Id = t.Id,
+                FeatureLevel = t.FeatureLevel,
+                FeatureEnabled = t.FeatureEnabled
+            });
+
+            var visited = filter.ArgumentVisitor(own, filterType, rows is EnumerableQuery);
+
+            if (visited.Errors.Count > 0)
+            {
+                throw new GraphQLException(visited.Errors);
+            }
+
+            if (visited.TryCreateLambda(out Expression<Func<FeatureThingFilter, bool>>? predicate))
+            {
+                rows = rows.Where(predicate);
+            }
+
+            // With EF Core: await rows.Select(r => r.Id).ToArrayAsync(context.RequestAborted)
+            return ValueTask.FromResult(rows.Select(r => r.Id).Order().ToArray());
         }
 
-        return FeatureThings.From(query.Select(t => t.Id));
-    }
-}
+        var where = await new FilterSplitter(filterType, EvaluateAsync)
+            .RewriteAsync(context.ArgumentLiteral<IValueNode>(filter.ArgumentName));
 
-public sealed class FeatureThingFilterType : FilterInputType<Thing>
-{
-    protected override void Configure(IFilterInputTypeDescriptor<Thing> descriptor)
-    {
-        // Must not be the default "ThingFilterInput": Things owns that name. Fusion merges
-        // same-named input types by intersection, so two different ThingFilterInput types
-        // would silently lose every field they do not both define.
-        descriptor.Name("FeatureThingFilterInput");
-        descriptor.BindFieldsExplicitly();
-        descriptor.Field(t => t.FeatureLevel).Name("level");
-        descriptor.Field(t => t.FeatureEnabled).Name("enabled");
+        // Every other argument is passed on unchanged.
+        var arguments = field.Arguments
+            .Where(a => a.Name != filter.ArgumentName)
+            .Select(a => new ObjectFieldNode(a.Name, context.ArgumentLiteral<IValueNode>(a.Name)))
+            .Prepend(new ObjectFieldNode(filter.ArgumentName, where));
+
+        return new FeatureThingsConnection(ThingsArguments.Pack(new ObjectValueNode(arguments.ToArray())));
     }
 }
