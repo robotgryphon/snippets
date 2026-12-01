@@ -1,13 +1,15 @@
 namespace ThingFeature;
 
-// Entity stub: ThingFeature knows a Thing only by its key, plus the fields it contributes.
+// ThingFeature knows a Thing only by its key, plus the fields it adds to it. The fields are
+// nullable in the schema because not every thing has a feature record: a thing reached
+// through `things` that has none gets nulls here rather than failing the query.
 public sealed class Thing
 {
     public int Id { get; init; }
 
-    public int FeatureLevel { get; init; }
+    public int? FeatureLevel { get; init; }
 
-    public bool FeatureEnabled { get; init; }
+    public bool? FeatureEnabled { get; init; }
 }
 
 public static class FeatureRepository

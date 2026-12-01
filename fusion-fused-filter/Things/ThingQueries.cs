@@ -1,5 +1,4 @@
-using HotChocolate.Resolvers;
-using Things.Contracts;
+using HotChocolate.Data.Filters;
 
 namespace Things;
 
@@ -10,21 +9,22 @@ public static partial class ThingQueries
     public static Thing? GetThingById(int id)
         => ThingRepository.All.FirstOrDefault(t => t.Id == id);
 
-    [UsePaging]
     [UseFiltering]
-    [UseSorting]
     public static IQueryable<Thing> GetThings()
         => ThingRepository.All.AsQueryable();
 
-    // Gateway-only entry point for the connection that ThingFeature's `featureThings` returns.
-    // The token is that connection's key and holds the arguments to run `things` with, so this
-    // resolves the same page `things` would, without the arguments being part of this field.
-    [Lookup, Internal]
-    public static async Task<FeatureThingsConnection?> GetFeatureThingsByToken(
-        string token,
-        IResolverContext context)
+    // The same filter as `things`, but the matching ids are handed to ThingFeature instead of
+    // being returned as things. ThingFeature resolves FeatureThings.nodes from those ids.
+    [UseFiltering<FilterInputType<Thing>>]
+    public static FeatureThings GetFeatureThings(IFilterContext filter)
     {
-        var page = await context.ReplayAsync("things", GetThings(), ThingsArguments.Unpack(token));
-        return new FeatureThingsConnection(token, page);
+        var things = GetThings();
+
+        if (filter.AsPredicate<Thing>() is { } where)
+        {
+            things = things.Where(where);
+        }
+
+        return FeatureThings.From(things.Select(t => t.Id));
     }
 }

@@ -1,75 +1,69 @@
-# One combined filter across two Fusion subgraphs
+# One query across two Fusion subgraphs
 
-`featureThings` is a root field of the ThingFeature subgraph that takes a single `where` mixing
-fields of both subgraphs. Neither subgraph stores the other's data, and they do not call each other.
-Built and run against HotChocolate / Fusion / Nitro CLI 16.7.8 on .NET 10.
+Two subgraphs behind an unmodified HotChocolate Fusion gateway. Each has only its own data and a
+plain HotChocolate API; the gateway joins them. Built and run against HotChocolate / Fusion /
+Nitro CLI 16.7.8 on .NET 10.
+
+| Subgraph | Owns |
+| --- | --- |
+| `Things` (5001) | `Thing.id`, `Thing.name`, `things(where:)`, `ThingFilterInput` |
+| `ThingFeature` (5002) | `Thing.featureLevel` and `Thing.featureEnabled`, for the things it has a record for |
+
+## Things, with their feature fields
 
 ```graphql
 {
-  featureThings(
-    where: { name: { startsWith: "A" }, featureLevel: { gte: 2 } }   # name: Things, featureLevel: ThingFeature
-    order: [{ price: DESC }]
-    first: 10
-  ) {
-    nodes { id name price featureLevel }
-    totalCount
-    pageInfo { hasNextPage endCursor }
+  things(where: { name: { contains: "a" } }) {
+    id
+    name
+    featureLevel      # from ThingFeature
   }
 }
 ```
 
-`and` / `or` may mix both sides at any depth, for example
-`where: { or: [{ name: { eq: "Bellows" } }, { featureLevel: { eq: 1 } }] }`.
+```json
+{ "things": [
+  { "id": 2, "name": "Abacus", "featureLevel": 1 },
+  { "id": 4, "name": "Compass", "featureLevel": null }
+] }
+```
 
-| Project | Role |
-| --- | --- |
-| `Things` (5001) | Owns `Thing` (`name`, `category`, `price`), `things`, `ThingFilterInput`, `ThingSortInput`. Resolves the content of `FeatureThingsConnection`. |
-| `ThingFeature` (5002) | Owns the feature data (`Thing.featureLevel`, `Thing.featureEnabled`), `featureThings`, `FeatureThingFilterInput`, `FeatureThingSortInput`. |
-| `Things.Contracts` | Referenced by both: the Thing fields offered for filtering (`IThingFilterFields`) and the token format (`ThingsArguments`). |
-| `Gateway` (5000) | Unmodified Fusion gateway. |
+The gateway runs `things` in Things, then looks each id up in ThingFeature (`thingById`) for the
+feature fields. Every thing the filter matches is returned. One without a feature record has
+`null` in those fields, which is why they are nullable.
 
-## How it works
+## Only the things that have a feature record
 
-1. ThingFeature receives the whole filter. `FilterSplitter` evaluates every part that only uses
-   ThingFeature's fields and replaces it with `id: { in: [...] }`, which leaves a filter that Things
-   understands:
+```graphql
+{
+  featureThings(where: { name: { contains: "a" } }) {
+    nodes { id name featureLevel }
+  }
+}
+```
 
-   ```
-   { name: { startsWith: "A" }, featureLevel: { gte: 2 } }
-   { name: { startsWith: "A" }, and: [{ id: { in: [1, 3, 5] } }] }
-   ```
+```json
+{ "featureThings": { "nodes": [
+  { "id": 2, "name": "Abacus", "featureLevel": 1 }
+] } }
+```
 
-   That filter, `order` and the paging arguments are packed into a token, and the field returns
-   `FeatureThingsConnection { token }`. The token is `@inaccessible`.
-2. The gateway resolves the rest of the connection in Things through the internal lookup
-   `featureThingsByToken`. `FieldReplay` runs the filtering, sorting and cursor paging of `things`
-   with the arguments from the token, using what `[UseFiltering]`, `[UseSorting]` and `[UsePaging]`
-   attached to that field.
-3. Feature fields of the returned things come from ThingFeature's `thingById` lookup as usual.
+1. Things runs the same filter as `things` and returns the matching ids as
+   `FeatureThings { key, ids }`. Both fields are `@inaccessible`.
+2. ThingFeature resolves `FeatureThings.nodes`. Its `ids` argument is marked
+   `@require(field: "ids")`, so the gateway fills it from step 1 and hides it from clients.
+   ThingFeature returns the things it has a record for, in the order Things matched them.
+3. Fields of those things that Things owns (`name`) come from its `thingById` lookup.
 
 Send the header `Fusion-Operation-Plan: 1` to the gateway to see the three steps.
 
-## Why it is built this way
+## Why `featureThings` has a `nodes` level
 
-- Fusion merges same-named input types by intersection, so the two subgraphs cannot each add fields
-  to one filter type. The combined type has its own name and is declared by ThingFeature alone;
-  Things' fields get into it through `IThingFilterFields`, which `Thing` also implements.
-- A root field is executed by one subgraph, and the only way data reaches another subgraph is
-  through what that field returns. That is why the request travels inside the connection object.
-- Every argument of a lookup is treated as a key field, so the lookup in Things cannot take
-  `where` or `first`. The token is the key instead.
-- `@require` on a `Query` field composes but cannot be planned ("No possible plan was found").
-
-## Where to look
-
-| File | What it does |
-| --- | --- |
-| `ThingFeature/FeatureThingFilter.cs` | The combined filter shape and its input types. |
-| `ThingFeature/ThingQueries.cs` | `featureThings`: evaluates its own conditions, builds the token. |
-| `ThingFeature/FilterSplitter.cs` | Rewrites the filter, keeping `and` / `or` intact. |
-| `Things/ThingQueries.cs` | `things` and the internal lookup. |
-| `Things/FieldReplay.cs` | Replays the `things` pipeline from a token. |
-| `Things/FeatureThingsConnection.cs` | `nodes`, `edges`, `pageInfo`, `totalCount`. |
+- The gateway joins fields onto the items a subgraph returned; it never removes items. An
+  intersection therefore has to be returned by a subgraph that was given the ids.
+- `@require` is how the gateway gives one subgraph data from another, and the planner cannot
+  satisfy it on a root field ("No possible plan was found"). It can on a field of an object
+  another subgraph returned, so the list sits one level below `featureThings`.
 
 ## Run
 
@@ -81,21 +75,14 @@ dotnet run --project Things         # http://localhost:5001/graphql
 dotnet run --project ThingFeature   # http://localhost:5002/graphql
 dotnet run --project Gateway        # http://localhost:5000/graphql
 
-python3 smoke-test.py               # 36 checks against the running gateway
+python3 smoke-test.py               # 20 checks against the running gateway
 ```
 
 ## Limits
 
-- `featureThings` returns a connection. A bare `[Thing!]!` is not possible this way, because the
-  subgraph that resolves the root field would have to produce the final list itself.
-- The ids matched by ThingFeature travel through the gateway inside the token on every request,
-  including each page. A set of 50,000 ids made a 68 KB token and the query took about 150 ms
-  locally with in-memory data. Without a condition on a feature field the set is every thing
-  ThingFeature knows.
-- Sorting works on Things' fields only, since Things does the sorting.
-- `FieldReplay` and `featureThings` rely on HotChocolate.Data internals (`FilterFeature`,
-  `SortingFeature`, the skip keys of the queryable providers, `IMiddlewareContext.ReplaceArguments`,
-  `ApplyCursorPaginationAsync`). Run `smoke-test.py` after a HotChocolate upgrade.
-- The lookup does not run authorization or other middleware declared on `things`; put the same
-  attributes on it.
-- The key is assumed to be an `Int` named `id` (`FilterSplitter.IdIn`).
+- The ids the Things filter matches cross the gateway on every `featureThings` request. Without
+  a filter that is every thing id.
+- `featureThings` filters on Things' fields only. A condition on a feature field would be an
+  argument of `nodes`, evaluated by ThingFeature.
+- There is no paging or sorting here. Paging belongs on `nodes`, after the intersection;
+  paging in Things first would return short pages.

@@ -1,5 +1,4 @@
 <Solution>
-  <Project Path="Things.Contracts/Things.Contracts.csproj" />
   <Project Path="Things/Things.csproj" />
   <Project Path="ThingFeature/ThingFeature.csproj" />
   <Project Path="Gateway/Gateway.csproj" />

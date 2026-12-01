@@ -4,95 +4,20 @@ schema {
 
 type Query {
   thingById(id: Int!): Thing @lookup
-  things(
-    "Returns the first _n_ elements from the list."
-    first: Int
-    "Returns the elements in the list that come after the specified cursor."
-    after: String
-    "Returns the last _n_ elements from the list."
-    last: Int
-    "Returns the elements in the list that come before the specified cursor."
-    before: String
-    where: ThingFilterInput @cost(weight: "10")
-    order: [ThingSortInput!] @cost(weight: "10")
-  ): ThingsConnection
-    @listSize(
-      assumedSize: 50
-      slicingArguments: ["first", "last"]
-      slicingArgumentDefaultValue: 10
-      sizedFields: ["edges", "nodes"]
-      requireOneSlicingArgument: false
-    )
+  things(where: ThingFilterInput @cost(weight: "10")): [Thing!]!
     @cost(weight: "10")
-  featureThingsByToken(token: String!): FeatureThingsConnection
-    @lookup
-    @internal
+  featureThings(where: ThingFilterInput @cost(weight: "10")): FeatureThings!
     @cost(weight: "10")
 }
 
-type FeatureThingsConnection @key(fields: "token") {
-  token: String! @inaccessible
-  edges: [FeatureThingsEdge!]
-  nodes: [Thing!]
-  pageInfo: PageInfo!
-  totalCount: Int!
-}
-
-type FeatureThingsEdge {
-  cursor: String!
-  node: Thing!
-}
-
-"Information about pagination in a connection."
-type PageInfo @shareable {
-  "Indicates whether more edges exist following the set defined by the clients arguments."
-  hasNextPage: Boolean!
-  "Indicates whether more edges exist prior the set defined by the clients arguments."
-  hasPreviousPage: Boolean!
-  "When paginating backwards, the cursor to continue."
-  startCursor: String
-  "When paginating forwards, the cursor to continue."
-  endCursor: String
+type FeatureThings @key(fields: "key") {
+  key: String! @inaccessible
+  ids: [Int!]! @inaccessible
 }
 
 type Thing @key(fields: "id") {
   id: Int!
   name: String!
-  category: String!
-  price: Decimal!
-}
-
-"A connection to a list of items."
-type ThingsConnection @shareable {
-  "Information to aid in pagination."
-  pageInfo: PageInfo!
-  "A list of edges."
-  edges: [ThingsEdge!]
-  "A flattened list of the nodes."
-  nodes: [Thing!]
-}
-
-"An edge in a connection."
-type ThingsEdge @shareable {
-  "A cursor for use in pagination."
-  cursor: String!
-  "The item at the end of the edge."
-  node: Thing!
-}
-
-input DecimalOperationFilterInput {
-  eq: Decimal @cost(weight: "10")
-  neq: Decimal @cost(weight: "10")
-  in: [Decimal] @cost(weight: "10")
-  nin: [Decimal] @cost(weight: "10")
-  gt: Decimal @cost(weight: "10")
-  ngt: Decimal @cost(weight: "10")
-  gte: Decimal @cost(weight: "10")
-  ngte: Decimal @cost(weight: "10")
-  lt: Decimal @cost(weight: "10")
-  nlt: Decimal @cost(weight: "10")
-  lte: Decimal @cost(weight: "10")
-  nlte: Decimal @cost(weight: "10")
 }
 
 input IntOperationFilterInput {
@@ -130,35 +55,7 @@ input ThingFilterInput {
   or: [ThingFilterInput!]
   id: IntOperationFilterInput
   name: StringOperationFilterInput
-  category: StringOperationFilterInput
-  price: DecimalOperationFilterInput
 }
-
-input ThingSortInput {
-  id: SortEnumType @cost(weight: "10")
-  name: SortEnumType @cost(weight: "10")
-  category: SortEnumType @cost(weight: "10")
-  price: SortEnumType @cost(weight: "10")
-}
-
-enum ScalarSerializationType {
-  STRING
-  BOOLEAN
-  INT
-  FLOAT
-  OBJECT
-  LIST
-}
-
-enum SortEnumType {
-  ASC
-  DESC
-}
-
-"The `Decimal` scalar type represents a decimal floating-point number with high precision."
-scalar Decimal
-  @serializeAs(type: FLOAT)
-  @specifiedBy(url: "https://scalars.graphql.org/chillicream/decimal.html")
 
 scalar FieldSelectionSet
 
@@ -186,8 +83,6 @@ directive @inaccessible on
   | INPUT_OBJECT
   | INPUT_FIELD_DEFINITION
 
-directive @internal on OBJECT | FIELD_DEFINITION
-
 """
 The @key directive is used to designate an entity's unique key,
 which identifies how to uniquely reference an instance of
@@ -197,32 +92,9 @@ directive @key("The field selection set syntax." fields: FieldSelectionSet!) rep
   | OBJECT
   | INTERFACE
 
-"The purpose of the `@listSize` directive is to either inform the static analysis about the size of returned lists (if that information is statically available), or to point the analysis to where to find that information."
-directive @listSize(
-  "The `assumedSize` argument can be used to statically define the maximum length of a list returned by a field."
-  assumedSize: Int
-  "The `slicingArguments` argument can be used to define which of the field's arguments with numeric type are slicing arguments, so that their value determines the size of the list returned by that field. It may specify a list of multiple slicing arguments."
-  slicingArguments: [String!]
-  "The `slicingArgumentDefaultValue` argument can be used to define a default value for a slicing argument, which is used if the argument is not present in a query."
-  slicingArgumentDefaultValue: Int
-  "The `sizedFields` argument can be used to define that the value of the `assumedSize` argument or of a slicing argument does not affect the size of a list returned by a field itself, but that of a list returned by one of its sub-fields."
-  sizedFields: [String!]
-  "The `requireOneSlicingArgument` argument can be used to inform the static analysis that it should expect that exactly one of the defined slicing arguments is present in a query. If that is not the case (i.e., if none or multiple slicing arguments are present), the static analysis may throw an error."
-  requireOneSlicingArgument: Boolean = true
-) on FIELD_DEFINITION
-
 """
 The @lookup directive is used within a source schema to specify output fields
 that can be used by the distributed GraphQL executor to resolve an entity by
 a stable key.
 """
 directive @lookup on FIELD_DEFINITION
-
-directive @serializeAs(
-  "The primitive type a scalar is serialized to."
-  type: [ScalarSerializationType!]!
-  "The ECMA-262 regex pattern that the serialized scalar value conforms to."
-  pattern: String
-) on SCALAR
-
-directive @shareable repeatable on OBJECT | FIELD_DEFINITION

@@ -3,8 +3,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder
     .AddGraphQL("Things")
     .AddTypes()
-    .AddFiltering()
-    .AddSorting();
+    .AddFiltering();
 
 var app = builder.Build();
 
