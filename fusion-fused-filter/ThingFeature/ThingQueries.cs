@@ -15,11 +15,6 @@ public static partial class ThingQueries
     [Lookup, Internal]
     public static Thing? GetThingById(int id)
         => FeatureRepository.All.FirstOrDefault(t => t.Id == id);
-
-    // Gateway-only entry point for a ThingSet that Things returned.
-    [Lookup, Internal]
-    public static ThingSet? GetThingSetByKey(string key)
-        => new(key);
 }
 
 public sealed class FeatureThingFilterType : FilterInputType<Thing>

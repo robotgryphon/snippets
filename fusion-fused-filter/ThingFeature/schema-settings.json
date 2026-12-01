@@ -10,7 +10,8 @@
           "aliasBatching": true
         },
         "onError": "propagate"
-      }
+      },
+      "clientName": "thing-feature"
     }
   }
 }

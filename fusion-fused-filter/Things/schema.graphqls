@@ -3,21 +3,14 @@ schema {
 }
 
 type Query {
-  thingById(id: Int!): Thing @lookup
   things(where: ThingFilterInput @cost(weight: "10")): [Thing!]!
     @cost(weight: "10")
-  thingSet(where: ThingFilterInput @cost(weight: "10")): ThingSet!
-    @cost(weight: "10")
+  thingById(id: Int!): Thing @lookup @internal
 }
 
 type Thing @key(fields: "id") {
   id: Int!
   name: String!
-}
-
-type ThingSet @key(fields: "key") {
-  key: String! @inaccessible
-  ids: [Int!]! @inaccessible
 }
 
 input IntOperationFilterInput {
@@ -71,17 +64,7 @@ directive @cost(
   | ENUM
   | INPUT_FIELD_DEFINITION
 
-directive @inaccessible on
-  | SCALAR
-  | OBJECT
-  | FIELD_DEFINITION
-  | ARGUMENT_DEFINITION
-  | INTERFACE
-  | UNION
-  | ENUM
-  | ENUM_VALUE
-  | INPUT_OBJECT
-  | INPUT_FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
 
 """
 The @key directive is used to designate an entity's unique key,

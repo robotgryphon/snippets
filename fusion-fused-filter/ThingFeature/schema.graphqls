@@ -6,18 +6,12 @@ type Query {
   featureThings(where: FeatureThingFilterInput @cost(weight: "10")): [Thing!]!
     @cost(weight: "10")
   thingById(id: Int!): Thing @lookup @internal
-  thingSetByKey(key: String!): ThingSet @lookup @internal
 }
 
 type Thing @key(fields: "id") {
   id: Int!
   featureLevel: Int
   featureEnabled: Boolean
-}
-
-type ThingSet @key(fields: "key") {
-  featureThings(ids: [Int!]! @require(field: "ids")): [Thing!]!
-  key: String! @inaccessible
 }
 
 input FeatureThingFilterInput {
@@ -41,8 +35,6 @@ input IntOperationFilterInput {
   nlte: Int @cost(weight: "10")
 }
 
-scalar FieldSelectionMap
-
 scalar FieldSelectionSet
 
 "The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
@@ -55,18 +47,6 @@ directive @cost(
   | FIELD_DEFINITION
   | ARGUMENT_DEFINITION
   | ENUM
-  | INPUT_FIELD_DEFINITION
-
-directive @inaccessible on
-  | SCALAR
-  | OBJECT
-  | FIELD_DEFINITION
-  | ARGUMENT_DEFINITION
-  | INTERFACE
-  | UNION
-  | ENUM
-  | ENUM_VALUE
-  | INPUT_OBJECT
   | INPUT_FIELD_DEFINITION
 
 directive @internal on OBJECT | FIELD_DEFINITION
@@ -86,6 +66,3 @@ that can be used by the distributed GraphQL executor to resolve an entity by
 a stable key.
 """
 directive @lookup on FIELD_DEFINITION
-
-directive @require("The field selection map syntax." field: FieldSelectionMap!) on
-  | ARGUMENT_DEFINITION
