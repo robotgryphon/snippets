@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Things/Things.csproj" />
+  <Project Path="ThingFeature/ThingFeature.csproj" />
+  <Project Path="Gateway/Gateway.csproj" />
+</Solution>

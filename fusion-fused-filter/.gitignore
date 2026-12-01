@@ -1,0 +1,6 @@
+bin/
+obj/
+.idea/
+
+# Composed by ./compose.sh
+gateway.far
