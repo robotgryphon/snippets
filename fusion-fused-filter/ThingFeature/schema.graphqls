@@ -3,13 +3,10 @@ schema {
 }
 
 type Query {
+  featureThings(where: FeatureThingFilterInput @cost(weight: "10")): [Thing!]!
+    @cost(weight: "10")
   thingById(id: Int!): Thing @lookup @internal
-  featureThingsByKey(key: String!): FeatureThings @lookup @internal
-}
-
-type FeatureThings @key(fields: "key") {
-  nodes(ids: [Int!]! @require(field: "ids")): [Thing!]!
-  key: String! @inaccessible
+  thingSetByKey(key: String!): ThingSet @lookup @internal
 }
 
 type Thing @key(fields: "id") {
@@ -18,9 +15,47 @@ type Thing @key(fields: "id") {
   featureEnabled: Boolean
 }
 
+type ThingSet @key(fields: "key") {
+  featureThings(ids: [Int!]! @require(field: "ids")): [Thing!]!
+  key: String! @inaccessible
+}
+
+input FeatureThingFilterInput {
+  and: [FeatureThingFilterInput!]
+  or: [FeatureThingFilterInput!]
+  id: IntOperationFilterInput
+}
+
+input IntOperationFilterInput {
+  eq: Int @cost(weight: "10")
+  neq: Int @cost(weight: "10")
+  in: [Int] @cost(weight: "10")
+  nin: [Int] @cost(weight: "10")
+  gt: Int @cost(weight: "10")
+  ngt: Int @cost(weight: "10")
+  gte: Int @cost(weight: "10")
+  ngte: Int @cost(weight: "10")
+  lt: Int @cost(weight: "10")
+  nlt: Int @cost(weight: "10")
+  lte: Int @cost(weight: "10")
+  nlte: Int @cost(weight: "10")
+}
+
 scalar FieldSelectionMap
 
 scalar FieldSelectionSet
+
+"The purpose of the `cost` directive is to define a `weight` for GraphQL types, fields, and arguments. Static analysis can use these weights when calculating the overall cost of a query or response."
+directive @cost(
+  "The `weight` argument defines what value to add to the overall cost for every appearance, or possible appearance, of a type, field, argument, etc."
+  weight: String!
+) on
+  | SCALAR
+  | OBJECT
+  | FIELD_DEFINITION
+  | ARGUMENT_DEFINITION
+  | ENUM
+  | INPUT_FIELD_DEFINITION
 
 directive @inaccessible on
   | SCALAR

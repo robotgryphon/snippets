@@ -6,18 +6,18 @@ type Query {
   thingById(id: Int!): Thing @lookup
   things(where: ThingFilterInput @cost(weight: "10")): [Thing!]!
     @cost(weight: "10")
-  featureThings(where: ThingFilterInput @cost(weight: "10")): FeatureThings!
+  thingSet(where: ThingFilterInput @cost(weight: "10")): ThingSet!
     @cost(weight: "10")
-}
-
-type FeatureThings @key(fields: "key") {
-  key: String! @inaccessible
-  ids: [Int!]! @inaccessible
 }
 
 type Thing @key(fields: "id") {
   id: Int!
   name: String!
+}
+
+type ThingSet @key(fields: "key") {
+  key: String! @inaccessible
+  ids: [Int!]! @inaccessible
 }
 
 input IntOperationFilterInput {

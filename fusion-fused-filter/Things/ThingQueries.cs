@@ -13,10 +13,10 @@ public static partial class ThingQueries
     public static IQueryable<Thing> GetThings()
         => ThingRepository.All.AsQueryable();
 
-    // The same filter as `things`, but the matching ids are handed to ThingFeature instead of
-    // being returned as things. ThingFeature resolves FeatureThings.nodes from those ids.
+    // The same filter as `things`, returned as a set of ids rather than a list of things, so
+    // that another subgraph can continue from it (ThingFeature adds ThingSet.featureThings).
     [UseFiltering<FilterInputType<Thing>>]
-    public static FeatureThings GetFeatureThings(IFilterContext filter)
+    public static ThingSet GetThingSet(IFilterContext filter)
     {
         var things = GetThings();
 
@@ -25,6 +25,6 @@ public static partial class ThingQueries
             things = things.Where(where);
         }
 
-        return FeatureThings.From(things.Select(t => t.Id));
+        return ThingSet.From(things.Select(t => t.Id));
     }
 }

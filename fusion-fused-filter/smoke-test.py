@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks both fused queries through the running gateway. Usage: python3 smoke-test.py [gateway port]
+"""Checks the fused queries through the running gateway. Usage: python3 smoke-test.py [gateway port]
 
 Data: things   1 Anvil | 2 Abacus | 3 Bellows | 4 Compass | 5 Awl
       features 1 level 3 on | 2 level 1 on | 3 level 2 off | 5 level 5 on   (thing 4 has no feature record)
@@ -33,12 +33,12 @@ def check(name, actual, expected):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"\n     expected {expected}\n     actual   {actual}"))
 
 
-def feature_ids(filter_text):
-    result = run("{ featureThings(where: %s) { nodes { id } } }" % filter_text)
-    return [node["id"] for node in result["data"]["featureThings"]["nodes"]]
+def intersect(filter_text):
+    result = run("{ thingSet(where: %s) { featureThings { id } } }" % filter_text)
+    return [thing["id"] for thing in result["data"]["thingSet"]["featureThings"]]
 
 
-# --- things: every match, feature fields joined in by lookup
+# --- things (Things): every match, feature fields joined in by lookup
 r = run("{ things { id name featureLevel featureEnabled } }")
 check("things: all things, nulls where there is no feature record", (r.get("errors"), r["data"]["things"]), (None, [
     {"id": 1, "name": "Anvil", "featureLevel": 3, "featureEnabled": True},
@@ -46,59 +46,74 @@ check("things: all things, nulls where there is no feature record", (r.get("erro
     {"id": 3, "name": "Bellows", "featureLevel": 2, "featureEnabled": False},
     {"id": 4, "name": "Compass", "featureLevel": None, "featureEnabled": None},
     {"id": 5, "name": "Awl", "featureLevel": 5, "featureEnabled": True}]))
-r = run('{ things(where: { name: { startsWith: "A" } }) { id featureLevel } }')
-check("things: filtered, with a feature field", r["data"]["things"],
-      [{"id": 1, "featureLevel": 3}, {"id": 2, "featureLevel": 1}, {"id": 5, "featureLevel": 5}])
+r = run('{ things(where: { name: { contains: "a" } }) { id name featureLevel } }')
+check("things: filtered by name, with a feature field", r["data"]["things"],
+      [{"id": 2, "name": "Abacus", "featureLevel": 1}, {"id": 4, "name": "Compass", "featureLevel": None}])
 
-# --- featureThings: the same filter, only things that have a feature record
-r = run("{ featureThings { nodes { id } } }")
-check("featureThings: no filter", [n["id"] for n in r["data"]["featureThings"]["nodes"]], [1, 2, 3, 5])
-check("featureThings: name", feature_ids('{ name: { startsWith: "A" } }'), [1, 2, 5])
-check("featureThings: id", feature_ids("{ id: { in: [3, 4] } }"), [3])
-check("featureThings: or", feature_ids('{ or: [{ name: { eq: "Bellows" } }, { id: { eq: 5 } }, { id: { eq: 4 } }] }'), [3, 5])
-check("featureThings: and", feature_ids('{ name: { contains: "a" }, id: { gt: 1 } }'), [2])
-check("featureThings: matches only a thing without a record", feature_ids('{ name: { eq: "Compass" } }'), [])
-check("featureThings: no match at all", feature_ids('{ name: { eq: "Nothing" } }'), [])
-check("featureThings: where: null", feature_ids("null"), [1, 2, 3, 5])
+# --- featureThings (ThingFeature): knows ids only, name joined in by lookup
+r = run("{ featureThings { id } }")
+check("featureThings: no filter", [t["id"] for t in r["data"]["featureThings"]], [1, 2, 3, 5])
+r = run("{ featureThings(where: { id: { in: [2, 3, 4] } }) { id name featureLevel } }")
+check("featureThings: filtered by id, with a Things field", (r.get("errors"), r["data"]["featureThings"]), (None, [
+    {"id": 2, "name": "Abacus", "featureLevel": 1}, {"id": 3, "name": "Bellows", "featureLevel": 2}]))
+r = run('{ featureThings(where: { name: { contains: "a" } }) { id } }')
+check("featureThings: has no name filter", "name" in r["errors"][0]["message"], True)
 
-r = run('{ featureThings(where: { name: { startsWith: "A" } }) { nodes { id name featureLevel featureEnabled } } }')
-check("featureThings: fields from both subgraphs", (r.get("errors"), r["data"]["featureThings"]["nodes"]), (None, [
+# --- thingSet (Things) -> featureThings (ThingFeature): the intersection
+check("intersection: no filter", intersect("null"), [1, 2, 3, 5])
+check("intersection: name", intersect('{ name: { contains: "a" } }'), [2])
+check("intersection: name prefix", intersect('{ name: { startsWith: "A" } }'), [1, 2, 5])
+check("intersection: id", intersect("{ id: { in: [3, 4] } }"), [3])
+check("intersection: or", intersect('{ or: [{ name: { eq: "Bellows" } }, { id: { eq: 5 } }, { id: { eq: 4 } }] }'), [3, 5])
+check("intersection: and", intersect('{ name: { contains: "a" }, id: { gt: 2 } }'), [])
+check("intersection: matches only a thing without a record", intersect('{ name: { eq: "Compass" } }'), [])
+check("intersection: no match at all", intersect('{ name: { eq: "Nothing" } }'), [])
+
+r = run('{ thingSet(where: { name: { startsWith: "A" } }) { featureThings { id name featureLevel featureEnabled } } }')
+check("intersection: fields from both subgraphs", (r.get("errors"), r["data"]["thingSet"]["featureThings"]), (None, [
     {"id": 1, "name": "Anvil", "featureLevel": 3, "featureEnabled": True},
     {"id": 2, "name": "Abacus", "featureLevel": 1, "featureEnabled": True},
     {"id": 5, "name": "Awl", "featureLevel": 5, "featureEnabled": True}]))
 
-r = run("query($w: ThingFilterInput) { featureThings(where: $w) { nodes { id } } }", {"w": {"name": {"endsWith": "s"}}})
-check("featureThings: filter as a variable", [n["id"] for n in r["data"]["featureThings"]["nodes"]], [2, 3])
+r = run("query($w: ThingFilterInput) { thingSet(where: $w) { featureThings { id } } }", {"w": {"name": {"endsWith": "s"}}})
+check("intersection: filter as a variable", [t["id"] for t in r["data"]["thingSet"]["featureThings"]], [2, 3])
 
-r = run('{ a: featureThings(where: { name: { startsWith: "A" } }) { nodes { id } }'
-        ' b: featureThings(where: { id: { gte: 3 } }) { nodes { id name } }'
-        ' none: featureThings(where: { id: { eq: 4 } }) { nodes { id } } }')
-check("featureThings: three aliases in one request", r["data"], {
-    "a": {"nodes": [{"id": 1}, {"id": 2}, {"id": 5}]},
-    "b": {"nodes": [{"id": 3, "name": "Bellows"}, {"id": 5, "name": "Awl"}]},
-    "none": {"nodes": []}})
+r = run('{ a: thingSet(where: { name: { startsWith: "A" } }) { featureThings { id } }'
+        ' b: thingSet(where: { id: { gte: 3 } }) { featureThings { id name } }'
+        ' none: thingSet(where: { id: { eq: 4 } }) { featureThings { id } } }')
+check("intersection: three aliases in one request", r["data"], {
+    "a": {"featureThings": [{"id": 1}, {"id": 2}, {"id": 5}]},
+    "b": {"featureThings": [{"id": 3, "name": "Bellows"}, {"id": 5, "name": "Awl"}]},
+    "none": {"featureThings": []}})
 
-r = run('{ things(where: { id: { lte: 2 } }) { id featureLevel } featureThings(where: { id: { gte: 4 } }) { nodes { id name } } }')
-check("both root fields in one request", r["data"], {
+r = run('{ things(where: { id: { lte: 2 } }) { id featureLevel } featureThings(where: { id: { gte: 4 } }) { id name }'
+        ' thingSet(where: { id: { gte: 4 } }) { featureThings { id name } } }')
+check("all three root fields in one request", r["data"], {
     "things": [{"id": 1, "featureLevel": 3}, {"id": 2, "featureLevel": 1}],
-    "featureThings": {"nodes": [{"id": 5, "name": "Awl"}]}})
+    "featureThings": [{"id": 5, "name": "Awl"}],
+    "thingSet": {"featureThings": [{"id": 5, "name": "Awl"}]}})
 
 # --- the client-facing schema
-r = run("{ featureThings { key } }")
+r = run("{ thingSet { key } }")
 check("key is not part of the client schema", "key" in r["errors"][0]["message"], True)
-r = run("{ featureThings { ids } }")
+r = run("{ thingSet { ids } }")
 check("ids is not part of the client schema", "ids" in r["errors"][0]["message"], True)
-r = run('{ featureThingsByKey(key: "x") { nodes { id } } }')
-check("lookup is not part of the client schema", "featureThingsByKey" in r["errors"][0]["message"], True)
+r = run('{ thingSetByKey(key: "x") { featureThings { id } } }')
+check("lookup is not part of the client schema", "thingSetByKey" in r["errors"][0]["message"], True)
 
 r = run('{ q: __type(name: "Query") { fields { name args { name type { name } } } }'
-        ' f: __type(name: "FeatureThings") { fields { name args { name } } }'
-        ' w: __type(name: "ThingFilterInput") { inputFields { name } } }')
+        ' s: __type(name: "ThingSet") { fields { name args { name } } }'
+        ' t: __type(name: "ThingFilterInput") { inputFields { name } }'
+        ' f: __type(name: "FeatureThingFilterInput") { inputFields { name } } }')
 schema = r["data"]
-check("Query fields", sorted((f["name"], tuple((a["name"], a["type"]["name"]) for a in f["args"])) for f in schema["q"]["fields"]),
-      [("featureThings", (("where", "ThingFilterInput"),)), ("thingById", (("id", None),)), ("things", (("where", "ThingFilterInput"),))])
-check("FeatureThings fields", [(f["name"], [a["name"] for a in f["args"]]) for f in schema["f"]["fields"]], [("nodes", [])])
-check("ThingFilterInput fields", sorted(f["name"] for f in schema["w"]["inputFields"]), ["and", "id", "name", "or"])
+check("Query fields", sorted((f["name"], tuple((a["name"], a["type"]["name"]) for a in f["args"])) for f in schema["q"]["fields"]), [
+    ("featureThings", (("where", "FeatureThingFilterInput"),)),
+    ("thingById", (("id", None),)),
+    ("thingSet", (("where", "ThingFilterInput"),)),
+    ("things", (("where", "ThingFilterInput"),))])
+check("ThingSet fields", [(f["name"], [a["name"] for a in f["args"]]) for f in schema["s"]["fields"]], [("featureThings", [])])
+check("ThingFilterInput fields", sorted(f["name"] for f in schema["t"]["inputFields"]), ["and", "id", "name", "or"])
+check("FeatureThingFilterInput fields", sorted(f["name"] for f in schema["f"]["inputFields"]), ["and", "id", "or"])
 
 print("\n" + ("ALL PASSED" if failures == 0 else f"{failures} FAILED"))
 sys.exit(1 if failures else 0)
