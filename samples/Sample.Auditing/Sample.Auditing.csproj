@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Example module library: declares a module and its members with attributes only. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ModularContext\ModularContext.csproj" />
+    <!-- In-repo stand-in for the analyzer the ModularContext package carries. -->
+    <ProjectReference Include="..\..\src\ModularContext.Generators\ModularContext.Generators.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runtime plumbing that generated code targets. Everything here hangs off EF Core's own
+       extension points (IDbContextOptionsExtension, IConventionSetPlugin, internal-provider
+       interceptors) so the consumer's DbContext never sees it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>ModularContext</PackageId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ModularContext.Abstractions\ModularContext.Abstractions.csproj" />
+
+    <!-- Ship the generator inside this package (analyzers/dotnet/cs) without a runtime reference. -->
+    <ProjectReference Include="..\ModularContext.Generators\ModularContext.Generators.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Analyzer"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackSourceGenerator</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <Target Name="PackSourceGenerator" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_ResolvedProjectReferencePaths)"
+                              Condition="'%(_ResolvedProjectReferencePaths.OutputItemType)' == 'Analyzer'"
+                              PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+  </Target>
+
+</Project>

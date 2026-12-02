@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Attributes only. No EF Core dependency, so entity/model projects can be annotated
+       without pulling in the runtime plumbing. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ModularContext</RootNamespace>
+  </PropertyGroup>
+
+</Project>

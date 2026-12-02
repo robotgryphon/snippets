@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ModularContext.Abstractions/ModularContext.Abstractions.csproj" />
+    <Project Path="src/ModularContext/ModularContext.csproj" />
+    <Project Path="src/ModularContext.Generators/ModularContext.Generators.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Sample.Auditing/Sample.Auditing.csproj" />
+    <Project Path="samples/Sample.App/Sample.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ModularContext.Generators.Tests/ModularContext.Generators.Tests.csproj" />
+  </Folder>
+</Solution>

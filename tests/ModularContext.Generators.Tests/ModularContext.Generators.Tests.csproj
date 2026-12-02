@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Runtime + attributes, so test compilations can reference them. -->
+    <ProjectReference Include="..\..\src\ModularContext\ModularContext.csproj" />
+    <!-- Referenced as a plain library (not an analyzer) so tests can drive it directly. -->
+    <ProjectReference Include="..\..\src\ModularContext.Generators\ModularContext.Generators.csproj" />
+  </ItemGroup>
+
+</Project>
