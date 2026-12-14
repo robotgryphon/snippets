@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/InterfaceRepro/InterfaceRepro.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/HotChocolate.TypeTracing/HotChocolate.TypeTracing.csproj" />
+  </Folder>
+</Solution>
